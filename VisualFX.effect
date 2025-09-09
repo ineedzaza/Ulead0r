@@ -1,0 +1,137 @@
+Shader "Custom/VideoEffectsShader"
+{
+    Properties
+    {
+        _MainTex ("Video Texture", 2D) = "white" {}
+        
+        // Rainbow Effect
+        _RainbowSpeed ("Rainbow Speed", Range(0,10)) = 1.0
+
+        // Color Matrix (RGBA)
+        _R ("Red", Range(0,1)) = 1
+        _G ("Green", Range(0,1)) = 1
+        _B ("Blue", Range(0,1)) = 1
+        _A ("Alpha", Range(0,1)) = 1
+
+        // Night Vision
+        _NightVisionStrength ("Night Vision Strength", Range(0,2)) = 1
+
+        // Waves
+        _WaveStrength ("Wave Strength", Range(0, 6.284)) = 0
+        _WaveMagnitude ("Wave Magnitude", Range(0, 6.284)) = 0
+        _WaveAngle ("Wave Angle", Range(-360, 360)) = 0
+        _WavePhase ("Wave Phase", Range(0, 6.284)) = 0
+
+        // Warp
+        _WarpAngle ("Warp Angle", Range(-360,360)) = 0
+
+        // HSL Adjust
+        _Hue ("Hue", Range(0,360)) = 0
+        _Saturation ("Saturation", Range(-100,100)) = 0
+        _Lightness ("Lightness", Range(-100,100)) = 0
+
+        // LAB Adjust
+        _LabL ("Lab Lightness", Range(-100,100)) = 0
+        _LabA ("Lab A", Range(-100,100)) = 0
+        _LabB ("Lab B", Range(-100,100)) = 0
+
+        // Invert Luminosity
+        _InvertLum ("Invert Luminosity", Float) = 0
+
+        // LCH Adjust
+        _LCHL ("LCH Lightness", Range(-100,100)) = 0
+        _LCHC ("LCH Chroma", Range(-100,100)) = 0
+        _LCHH ("LCH Hue", Range(-360,360)) = 0
+
+        // Swirl
+        _SwirlAngle ("Swirl Angle", Range(-360,360)) = 0
+    }
+
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" }
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+
+            struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
+            struct v2f { float2 uv : TEXCOORD0; float4 vertex : SV_POSITION; };
+
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+
+            float _RainbowSpeed;
+            float _R, _G, _B, _A;
+            float _NightVisionStrength;
+            float _WaveStrength, _WaveMagnitude, _WaveAngle, _WavePhase;
+            float _WarpAngle;
+            float _Hue, _Saturation, _Lightness;
+            float _LabL, _LabA, _LabB;
+            float _InvertLum;
+            float _LCHL, _LCHC, _LCHH;
+            float _SwirlAngle;
+
+            v2f vert (appdata v)
+            {
+                v2f o;
+                o.vertex = UnityObjectToClipPos(v.vertex);
+                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                return o;
+            }
+
+            // Simple hue rotation
+            float3 HueShift(float3 color, float hueDegrees)
+            {
+                float angle = radians(hueDegrees);
+                float cosA = cos(angle);
+                float sinA = sin(angle);
+                float3x3 mat = float3x3(
+                    0.213+cosA*0.787-sinA*0.213, 0.715-cosA*0.715-sinA*0.715, 0.072-cosA*0.072+sinA*0.928,
+                    0.213-cosA*0.213+sinA*0.143, 0.715+cosA*0.285+sinA*0.140, 0.072-cosA*0.072-sinA*0.283,
+                    0.213-cosA*0.213-sinA*0.787, 0.715-cosA*0.715+sinA*0.715, 0.072+cosA*0.928+sinA*0.072
+                );
+                return mul(mat, color);
+            }
+
+            fixed4 frag (v2f i) : SV_Target
+            {
+                float2 uv = i.uv;
+
+                // Swirl effect
+                float2 center = float2(0.5,0.5);
+                float2 offset = uv - center;
+                float angle = _SwirlAngle * length(offset);
+                float s = sin(angle);
+                float c = cos(angle);
+                uv = center + float2(c*offset.x - s*offset.y, s*offset.x + c*offset.y);
+
+                fixed4 col = tex2D(_MainTex, uv);
+
+                // Rainbow modulation
+                col.rgb *= 0.5 + 0.5 * sin(_Time.y * _RainbowSpeed + float3(0,2,4));
+
+                // Color Matrix
+                col = fixed4(col.r * _R, col.g * _G, col.b * _B, col.a * _A);
+
+                // Night vision (green tint)
+                col.rgb *= float3(0.1, 1.0, 0.1) * _NightVisionStrength;
+
+                // Hue/Saturation/Lightness
+                col.rgb = HueShift(col.rgb, _Hue);
+                col.rgb = lerp(col.rgb, (col.r+col.g+col.b)/3, -_Saturation/100.0);
+                col.rgb += _Lightness/100.0;
+
+                // Invert luminosity
+                if (_InvertLum > 0.5) {
+                    col.rgb = 1.0 - col.rgb;
+                }
+
+                return col;
+            }
+            ENDCG
+        }
+    }
+}
